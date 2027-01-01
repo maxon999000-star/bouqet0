@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Букет из кода</title>
+<meta name="claude:search" content="Анимация в стиле бегущего кода: букет цветов постепенно появляется из разноцветных нулей и единиц. Нажатие запускает её заново.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#05070a}
+canvas{display:block;width:100%;height:100%}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Букет из нулей и единиц"></canvas>
+<script>
+const c = document.getElementById('c'), x = c.getContext('2d');
+const STEP = 7;
+let W, H, top_, cells = [], code = [], start;
+
+const LINES = [
+  'function bloom(flower) {', '  for (let i = 0; i < petals; i++) {',
+  '    draw(flower, i, "0101");', '  }', '}',
+  'const bouquet = ["rose", "tulip", "daisy"];',
+  'bouquet.forEach(bloom);', 'love += 1; // всегда',
+  'while (true) { smile(); }'
+];
+
+// Рисуем букет на скрытом холсте 400x500, потом превращаем в цифры
+function drawBouquet(g) {
+  const heads = [[200,90,'#ff2d55'],[115,135,'#ff7ac8'],[285,135,'#ffb020'],
+                 [160,200,'#b36bff'],[250,205,'#ff4d4d'],[75,225,'#4dc3ff'],[325,225,'#fff06a']];
+  g.lineWidth = 9; g.strokeStyle = '#2ecc71';
+  for (const [hx,hy] of heads) {
+    g.beginPath(); g.moveTo(200,420); g.quadraticCurveTo((hx+200)/2, 320, hx, hy); g.stroke();
+  }
+  g.fillStyle = '#1fa85a';
+  for (const [lx,ly,a] of [[120,290,.6],[280,290,-.6],[165,330,1],[235,330,-1]]) {
+    g.beginPath(); g.ellipse(lx,ly,48,17,a,0,7); g.fill();
+  }
+  for (const [hx,hy,col] of heads) {
+    // роза: слои лепестков, то светлее, то темнее
+    for (let ring = 0; ring < 4; ring++) {
+      const r = 46 - ring*11, n = 7 - ring;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2*Math.PI / n + ring*.6;
+        g.fillStyle = col;
+        g.beginPath(); g.arc(hx+Math.cos(a)*r*.45, hy+Math.sin(a)*r*.45, r*.55, 0, 7); g.fill();
+        g.strokeStyle = ring % 2 ? '#fff' : '#5a0a35'; g.lineWidth = 5;
+        g.beginPath(); g.arc(hx+Math.cos(a)*r*.45, hy+Math.sin(a)*r*.45, r*.55, a-1, a+1); g.stroke();
+      }
+    }
+  }
+  // обёртка и бантик
+  g.fillStyle = '#e8c39e';
+  g.beginPath(); g.moveTo(105,310); g.lineTo(200,370); g.lineTo(295,310); g.lineTo(225,480); g.lineTo(175,480); g.fill();
+  g.fillStyle = '#ff2d75';
+  g.beginPath(); g.moveTo(200,415); g.lineTo(145,390); g.lineTo(145,440); g.closePath();
+  g.moveTo(200,415); g.lineTo(255,390); g.lineTo(255,440); g.fill();
+}
+
+function setup() {
+  const d = devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  c.width = W*d; c.height = H*d; x.setTransform(d,0,0,d,0,0);
+  top_ = H * 0.72;
+
+  const s = Math.min(W/400, top_/500);
+  const off = document.createElement('canvas');
+  off.width = Math.max(1, W); off.height = Math.max(1, Math.floor(top_));
+  const g = off.getContext('2d');
+  g.translate((W-400*s)/2, (top_-500*s)/2); g.scale(s,s);
+  drawBouquet(g);
+  const p = g.getImageData(0,0,off.width,off.height).data;
+
+  cells = [];
+  for (let py = 0; py < off.height; py += STEP)
+    for (let px = 0; px < off.width; px += STEP) {
+      const i = (py*off.width+px)*4;
+      if (p[i+3] > 128) cells.push({
+        x:px, y:py, col:`rgb(${p[i]},${p[i+1]},${p[i+2]})`,
+        ch: Math.random() < .5 ? '0' : '1',
+        t: (1 - py/off.height) * 6 + Math.random()*1.2  // растёт снизу вверх
+      });
+    }
+  code = [];
+  start = performance.now();
+}
+
+let last = 0;
+function frame(now) {
+  const t = (now - start) / 1000;
+  x.fillStyle = '#05070a'; x.fillRect(0,0,W,H);
+  x.textBaseline = 'top';
+
+  // дождь из цифр на фоне
+  x.font = '12px monospace';
+  for (let i = 0; i < W/22; i++) {
+    const y = (t*(40 + i*37%60) + i*131) % top_;
+    for (let k = 0; k < 8; k++) {
+      x.fillStyle = `rgba(57,255,122,${.22 - k*.026})`;
+      x.fillText((i+k) % 3 ? '0' : '1', i*22, y - k*14);
+    }
+  }
+  // искры летят вверх
+  for (let i = 0; i < 45; i++) {
+    const y = top_ - (t*(18 + i%9*6) + i*53) % top_;
+    x.fillStyle = `hsla(${i*47 % 360},100%,75%,${.5 + .5*Math.sin(t*4+i)})`;
+    x.fillText('✦', (i*97 % W) + Math.sin(t+i)*14, y);
+  }
+
+  x.font = `bold ${STEP+2}px monospace`;
+  x.shadowBlur = 7;
+  for (const q of cells) {
+    if (t < q.t) continue;
+    if (Math.random() < .004) q.ch = q.ch === '0' ? '1' : '0';
+    x.fillStyle = t - q.t < .25 ? '#fff' : q.col;
+    x.shadowColor = q.col;
+    const sway = Math.sin(t*1.4 + q.y*.012) * 5 * (1 - q.y/top_);
+    x.fillText(q.ch, q.x + sway, q.y);
+  }
+  x.shadowBlur = 0;
+
+  if (now - last > 140) {
+    code.push(LINES[Math.floor(now/140) % LINES.length]);
+    if (code.length > Math.ceil((H-top_)/16)) code.shift();
+    last = now;
+  }
+  // падающие лепестки-сердечки
+  x.font = '16px serif';
+  for (let i = 0; i < 28; i++) {
+    x.fillStyle = `hsla(${330 + i*13 % 40},100%,68%,.8)`;
+    x.fillText('\u2665', (i*137 % W) + Math.sin(t*1.2+i)*30, (t*(25 + i%7*8) + i*89) % H);
+  }
+  // бабочки из цифр
+  x.font = 'bold 14px monospace';
+  for (let i = 0; i < 3; i++) {
+    const bx = W/2 + Math.sin(t*.5 + i*2.1) * W*.38;
+    const by = top_*.4 + Math.cos(t*.8 + i*1.7) * top_*.28;
+    const wing = 5 + Math.abs(Math.sin(t*9 + i)) * 9;
+    x.fillStyle = ['#7df9ff','#ffd1f3','#fff06a'][i];
+    x.fillText('1', bx, by);
+    x.fillText('0', bx - wing, by - 5); x.fillText('0', bx + wing, by - 5);
+  }
+  // надпись появляется, когда букет вырос
+  x.save();
+  x.globalAlpha = Math.max(0, Math.min(1, t - 6));
+  x.textAlign = 'center';
+  x.font = `italic bold ${Math.min(40, W/10)}px Georgia, serif`;
+  x.shadowColor = '#ff2d75'; x.shadowBlur = 20; x.fillStyle = '#fff';
+  x.fillText('Это тебе \u2665', W/2, top_ + 4);
+  x.restore();
+
+  x.font = '13px monospace'; x.fillStyle = 'rgba(57,255,122,.55)';
+  code.forEach((l,i) => x.fillText(l, 16, H - (code.length-i)*16 - 8));
+  requestAnimationFrame(frame);
+}
+
+addEventListener('resize', setup);
+c.addEventListener('click', setup);
+setup();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
